@@ -1,0 +1,12 @@
+version: 2
+ethernets:
+  eth0:
+    dhcp4: true
+  #eth1:
+  #  dhcp4: false
+  #  addresses:
+  #    - 10.100.10.41/24
+  #eth2:
+  #  dhcp4: false
+  #  addresses:
+  #    - 10.100.10.42/24

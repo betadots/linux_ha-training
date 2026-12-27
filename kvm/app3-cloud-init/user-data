@@ -1,0 +1,33 @@
+#cloud-config
+hostname: app3
+fqdn: app3.betadots.training
+manage_etc_hosts: true
+timezone: Europe/Berlin
+
+users:
+  - name: user
+    sudo: ALL=(ALL) NOPASSWD:ALL
+    groups: wheel
+    shell: /bin/bash
+    lock_passwd: false
+    passwd: $6$rounds=4096$TvcXPQqO.mzAI/8I$atclm1TC0b3AYqreT93oSGZ.iamngQcQYld5bv6plYaczP6q9c8OCRlzzuuf3dlwrn5yJdyqEXkM7vASToSR3.
+    # ssh_authorized_keys:
+    #  - ssh-<ALGO> <KEY> <COMMENT>
+
+#write_files:
+#  - path: /etc/sysctl.d/99-foreman-gateway.conf
+#    content: |
+#      net.ipv4.ip_forward = 1
+
+#runcmd:
+#  - sysctl --system
+#  - systemctl enable --now firewalld
+#  - firewall-cmd --zone=external --add-interface=eth0 --permanent
+#  - firewall-cmd --zone=internal --add-interface=eth1 --permanent
+#  - firewall-cmd --zone=external --add-masquerade --permanent
+#  - firewall-cmd --zone=internal --add-service=dhcp --permanent
+#  - firewall-cmd --zone=internal --add-service=dns --permanent
+#  - firewall-cmd --zone=internal --add-service=tftp --permanent
+#  - firewall-cmd --zone=internal --add-service=http --permanent
+#  - firewall-cmd --zone=internal --add-service=https --permanent
+#  - firewall-cmd --reload
