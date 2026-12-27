@@ -1,152 +1,96 @@
 # Vorbereitung
 
-## Virtualbox
+## KVM
 
-Debian:
+### Install required software
 
-Download Paket von https://virtualbox.org
-
-```shell
-sudo apt --fix-broken install ../Diownloads/virtualbox*.deb gcc make linux-header-amd64
+```command
+sudo apt install libvirt-clients libvirt-daemon virt-install virt-viewer virt-manager cloud-utils
 ```
 
-Download VirtualBox Guest Extension von https://virtualbox.org
-Achtung: "Link speichern unter" auswählen
+1. check that kvm driver is loaded `sudo lsmod | grep kvm`.
+   either `kvm_intel` or `kvm_amd` must be loaded
+1. check that user is member of `kvm` group `grep kvm /etc/group | grep $USER`
 
-VirtualBox Setup finalisieren:
+### Create kvm networks
 
-```shell
-sudo /sbin/vboxconfig
+```command
+sudo virsh net-start default
+sudo virsh net-autostart default
+sudo virsh net-define ha-lab.xml
+sudo virsh net-autostart ha-lab
+sudo virsh net-start ha-lab
 ```
 
-## Vagrant Installation
+### Import Debian image
 
-Bitte eine aktuelle Version von Vagrant installieren: [https://developer.hashicorp.com/vagrant/downloads](https://developer.hashicorp.com/vagrant/downloads)
-Achtung: wenn Vagrant schon installiert ist, dann unbedingt pruefen, ob die Version aktuell ist!
+```command
+pushd /var/lib/libvirt/images
+sudo curl -LO https://cloud.debian.org/cdimage/cloud/bookworm/20261018-2635/debian-12-generic-amd64-20261018-2635.qcow2
+popd
 
-```shell
-which vagrant
-vagrant --version
+sudo qemu-img create -f qcow2 -F qcow2 \
+  -b /var/lib/libvirt/images/debian-12-generic-amd64-20261018-2635.qcow2 \
+  /var/lib/libvirt/images/lb1.qcow2 80G
 ```
 
-Debian:
+### Create image for cloud-init
 
-```shell
-wget -O- https://apt.releases.hashicorp.com/gpg | gpg --dearmor | sudo tee /usr/share/keyrings/hashicorp-archive-keyring.gpg
-echo "deb [signed-by=/usr/share/keyrings/hashicorp-archive-keyring.gpg] https://apt.releases.hashicorp.com $(lsb_release -cs) main" | sudo tee /etc/apt/sources.list.d/hashicorp.list
-sudo apt update && sudo apt install vagrant
-```
+Achtung! In `kvm/clusternode-cloud-init/user-data` den eigenen public SSH Key hinterlegen!
 
-CentOS:
-
-```shell
-sudo yum install -y yum-utils
-sudo yum-config-manager --add-repo https://rpm.releases.hashicorp.com/RHEL/hashicorp.repo
-sudo yum -y install vagrant
-```
-
-Windows:
-
-```shell
-choco install vagrant
-```
-
-Falls Vagrant vorher schon installiert war, muss man die Plugins reaktivieren: `vagrant plugin expunge --reinstall`
-
-## Vagrant Erweiterungen
-
-Es werden zwei Vagrant Plugins eingesetzt:
-
-- vagrant-hostmanager
-- vagrant-vbguest
-
-Das Hostmanager Plugin erzeugt auf dem Trainings Laptop Einträge in `/etc/hosts`, so dass man mit dem Browser direkt auf die VM zugreiffen kann.
-
-Das VBGuest Plugin installiert automatisch die VirtualBox Guest Extensions in einer VM, damit wir dieses GIT Repository als Verzeichnis in die VM mounten können.
-
-```shell
-vagrant plugin install vagrant-hostmanager
-vagrant plugin install vagrant-vbguest
-```
-
-Falls die Plugins schon installiert waren, kann man prüfen, ob Aktualisierungen vorliegen:
-
-```shell
-vagrant plugin update
-```
-
-## Vagrant Box
-
-Vagrant arbeitet mit vorbereiteten VM Images. Wir müssen das Debian Bullseye64 Image lokal ablegen:
-
-```shell
-vagrant box add debian/bookworm64 --provider virtualbox
-    ==> box: Loading metadata for box 'debian/bullseye64'
-        box: URL: https://vagrantcloud.com/debian/bullseye64
-    ==> box: Adding box 'debian/bullseye64' (vxxx.y) for provider: virtualbox
-        box: Downloading: https://vagrantcloud.com/centos/boxes/bullseye64/versions/xxxx.y/providers/virtualbox.box
-        box: Download redirected to host: cloud.centos.org
-    ==> box: Successfully added box 'debian/bullseye64' (vxxxx.y) for 'virtualbox'!
-```
-
-## Virtualbox
-
-Als Virtualisierungsbackend wird [Virtualbox](https://virtualbox.org) genutzt.
-
-## VirtualBox Vorbereitung
-
-Unbedingt prüfen, ob die Host-only Netzwerke einen DHCP Server aktiviert haben !!
-
-VirtualBox -> Datei -> Host-Only Netzwerk -> DHCP Server
-
-Wenn der Host-Only DHCP Server aktiv ist: deaktivieren.
-Wenn im DHCP Server Daten hinterlegt sind, diese bitte durch '0.0.0.0' ersetzen (auch wenn man DHCP danach ausschaltet.
-
-Wenn man den DHCP Server deaktivieren musste, muss das Linux System neu gestartet werden! Unbedingt neu starten!
-
-Hinweis: Alternativ die VirtualBox Services stoppen und neu starten.
-
-Virtualbox erlaubt standardmäßig nur bestimmte IP Ranges. Für unsere Demoumgebungen müssen wir weitere (oder einfach alle) erlauben:
-
-```shell
-sudo mkdir /etc/vbox
-echo '* 0.0.0.0/0' | sudo tee /etc/vbox/networks.conf
-```
-
-Zusätzlich deakivieren wir das erzeugen von symlinks für das zwischen VM und Host geteilte Verzeichniss:
-
-```shell
-export VAGRANT_DISABLE_VBOXSYMLINKCREATE=1
+```command
+pushd kvm/foreman-cloud-init
+sudo cloud-localds -N network-config-clusternode1 /var/lib/libvirt/images/lb1-seed.iso user-data meta-data
+popd
 ```
 
 ## VM starten
 
-Jetzt können die VMs instantiiert werden:
-
-```shell
-vagrant status
-vagrant up <server>.betadots.training <server>.betadots.training ...
+```command
+sudo virt-install \
+  --name clusternode1 \
+  --memory 2048 \
+  --vcpus 1 \
+  --os-variant almalinux9 \
+  --import \
+  --disk path=/var/lib/libvirt/images/lb1.qcow2,format=qcow2,bus=virtio \
+  --disk path=/var/lib/libvirt/images/lb1-seed.iso,device=cdrom \
+  --network network=default,model=virtio \
+  --network network=foreman-lab,model=virtio \
+  --graphics none \
+  --noautoconsole
 ```
 
-Danach Login:
+### get Foreman IP Address
 
-```shell
-vagrant ssh <server>.betadots.training
+```command
+sudo virsh domifaddr lb1
+```
+
+Example output:
+
+```text
+ Name       MAC address          Protocol     Address
+-------------------------------------------------------------------------------
+ vnet2      52:54:00:44:86:22    ipv4         192.168.122.235/24
+```
+
+```command
+export LB1_IP=$(sudo virsh domifaddr clusternode1 | grep ipv4 | awk '{ print $4 }' | cut -d '/' -f1)
+```
+
+### Cloud init cleanup
+
+```command
+sudo virsh change-media lb1 sda --eject --config 2>/dev/null || \
+sudo virsh detach-disk lb1 /var/lib/libvirt/images/lb1-seed.iso --config
+```
+
+### Login
+
+```command
+ssh user@$LB1_IP # Hint: password = user
 sudo -i
-```
-
-## VM sichern
-
-Wenn man am Abend das Laptop auschalten will, muss man die VMs vorher sichern (nicht runterfahren!):
-
-```shell
-vagrant suspend
-```
-
-Am naechsten Tag können die VMs wieder geladen werden:
-
-```shell
-vagrant resume
 ```
 
 ## VM pruefen

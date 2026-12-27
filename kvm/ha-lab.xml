@@ -1,0 +1,1 @@
+<network><name>ha-lab</name><bridge name="virbr-ha-lab" stp="on" delay="0"/></network>
