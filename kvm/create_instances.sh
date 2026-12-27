@@ -106,4 +106,19 @@ for line in "${target_list[@]}"; do
     --network network=ha-lab,model=virtio \
     --graphics none \
     --noautoconsole
+  echo 'Waiting for VM to complete boot'
+  IP='unknown'
+  while true; do
+    if [[ $IP != 'unknown' ]]; then
+	    break
+    fi
+    sleep 1
+    while read result; do
+      if [[ $result ]]; then
+	      IP=$result
+	      break
+      fi
+    done < <(sudo virsh domifaddr $line | grep ipv4 | awk '{ print $4 }' | cut -d '/' -f1)
+  done
+  echo "System $line is up with IP: $IP"
 done
